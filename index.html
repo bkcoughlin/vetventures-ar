@@ -16,11 +16,18 @@ body{background:#071a21;color:#e3f8ff}header{color:#83e4ff}
 #cover[hidden]{display:none}#cover img{width:min(40%,23svh);filter:drop-shadow(0 0 23px #65dcff40)}
 #start{background:#81eaff}button:disabled{opacity:.55}
 @media(max-width:440px){button{padding:12px 10px;margin:3px;font-size:14px}}
+
+#modes{display:flex;padding:4px;border:1px solid #79c3cf66;border-radius:40px;background:#071a21}
+#modes button{color:#cce8ec;background:none;margin:0;padding:12px 15px;font-size:14px}
+#modes [aria-pressed=true]{background:#ffe1a5;color:#10271b}
+#cover:has(#flat[aria-pressed=true]){background:radial-gradient(ellipse at center,#365055,#091f25 75%)}
+@media(max-height:540px){#cover{gap:8px}header{padding:1vh 0}p{margin:5px auto}}
+.screening #stage{width:min(100%,100svh);height:auto;aspect-ratio:3/2;background:#071a21}.screening a{display:inline-block;padding:12px 18px;margin:5px;border-radius:30px;border:1px solid #ffce79;text-decoration:none;font:bold 15px system-ui}.screening #cover img{max-height:48%;width:auto}
 </style>
-<header>VETVENTURES &nbsp; / &nbsp; ON THE RIDGE &nbsp; · &nbsp; 10</header>
-<div id="stage"><video muted playsinline></video><canvas id="art"></canvas><div id="cover"><img alt="VetVentures" src="logo.png">CARD EXPERIENCE</div></div>
+<header>VETVENTURES &nbsp; / &nbsp; ON THE RIDGE &nbsp; · &nbsp; 11</header>
+<div id="stage"><video muted playsinline></video><canvas id="art"></canvas><div id="cover"><img alt="VetVentures" src="logo.png"><div id="modes" role="group" aria-label="Choose a scene"><button id="classic">3D original</button><button id="flat">2D silhouettes</button></div></div></div>
 <p id="msg">Lay the card flat, logo up. View it from an angle.</p>
 <button id="start">Start AR</button><button id="replay" hidden>Replay</button><button id="zoom" hidden>2.5×</button><button onclick="window.print()">Print card</button>
 <div id="paper"><div class="sheet"><div class="side"><svg viewBox="0 0 336 192" preserveAspectRatio="none"><circle cx="57" cy="63" r="24" fill="#f9b43b"/><path fill="#91adba" d="M0 96L36 57 70 87 96 65 223 93 287 47 336 87V192H0Z"/><path fill="#4f7881" d="M0 89L59 117 108 81 245 121 317 73 336 96V192H0Z"/><path fill="#143c32" d="M0 113L123 165 336 102V192H0Z"/><g id="trees" fill="#0d2c21"></g></svg><img src="logo.png"></div></div>
 <div class="sheet"><div class="side back"><div><small>VETVENTURES</small><br><strong>Take the trail.</strong><br><br>1 &nbsp; Scan and open the link.<br>2 &nbsp; Tap Start AR and allow camera.<br>3 &nbsp; Flip the card. Aim at the logo.</div><canvas id="code"></canvas></div></div></div>
-<script src="qr.js"></script><script src="three.js"></script><script src="trail.js?v=10"></script>
+<script src="qr.js"></script><script src="three.js"></script><script src="ridge.js?v=11"></script><script src="trail.js?v=11"></script>

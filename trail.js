@@ -144,7 +144,7 @@ const gait=[
  [.097, 4.93, .96], [.112, 2.58, .81]
 ];
 const standingAt=8.04;
-function hike(t){
+function hike(t,ink=null){
  body.count=bones.count=box.count=0;
  const fall=ease(4.36,4.69,t),rise=ease(6.27,standingAt,t);
  const down=fall*(1-rise),turn=ease(4.49,5.14,t)*(1-ease(8.9,9.86,t));
@@ -181,6 +181,7 @@ function hike(t){
   const qFlat=new T.Quaternion().setFromAxisAngle(up,-yaw);
   const round=(c,p,a,b,d,rot=q)=>shape(body,c,p,a,b,d,rot);
   const rect=(c,p,a,b,d,rot=q)=>shape(box,c,p,a,b,d,rot);
+  if(ink)ink.torso(at,i);
   // Pelvis, windbreaker, pack, bedroll and shoulder webbing.
   round(pants,hip,.039,.032,.046);
   round(coat,at(0,.068,0),.042,.078,.058);
@@ -219,6 +220,7 @@ function hike(t){
    }
    const knee=hinge(hipJoint,foot,forward.clone(),.095);
    if(kneel&&s<0)knee.lerp(v(x+.003,y+.022,z-.03),down);
+   if(ink)ink.leg(hipJoint,knee,foot,forward);
    segment(hipJoint,knee,.026,pants);segment(knee,foot,.021,pants);
    round(pants,knee,.023,.022,.022,qFlat);
    round(0x28221d,foot.clone().addScaledVector(forward,.012),.041,.022,.023,qFlat);
@@ -251,6 +253,7 @@ function hike(t){
     elbow.lerp(joint,grip);
     hand.lerp(mid.clone().addScaledVector(line,lead?.037:-.037).addScaledVector(flank,-.009),grip);
    }
+   if(ink)ink.arm(shoulder,elbow,hand,!lead&&!kneel&&s<0);
    segment(shoulder,elbow,.022,coat);
    round(coat,elbow,.019,.02,.019);
    const cuff=elbow.clone().lerp(hand,.65);
@@ -404,7 +407,7 @@ function updatePose(matrix,center){
   // Reacquire at the new location without flying in from the old one.
   anchor.position.copy(goal.position);anchor.quaternion.copy(goal.quaternion);
   anchor.scale.copy(goal.scale);anchor.visible=true;lastFrame=null;
-  zoom.hidden=replay.hidden=false;msg.textContent='Keep the logo in view. Tap × to change size.';
+  zoom.hidden=replay.hidden=false;msg.textContent=flatMode?'Lower your phone for a front view. Tap × to change size.':'Keep the logo in view. Tap × to change size.';
  }
 }
 function smoothPose(dt){
@@ -442,6 +445,18 @@ let active=false,controller,anchor=new T.Group(),W,H,proj;
 const projection=new T.Group(),zoom=$('#zoom'),sizes=[2.5,3,1,2];
 let sizeIndex=0;
 projection.add(world,projector);projection.scale.setScalar(sizes[0]);
+let flatMode=false,illustration;
+function choose(flat){
+ flatMode=flat;
+ $('#classic').setAttribute('aria-pressed',String(!flat));
+ $('#flat').setAttribute('aria-pressed',String(flat));
+ world.visible=projector.visible=!flat;
+ if(illustration)illustration.panel.visible=flat;
+ msg.textContent=flat?'Lay the card flat, logo up. Lower your phone to face the upright scene.':'Lay the card flat, logo up. View it from an angle.';
+}
+$('#classic').onclick=()=>choose(false);
+$('#flat').onclick=()=>choose(true);
+choose(new URLSearchParams(location.search).get('scene')==='silhouette');
 zoom.onclick=()=>{
  sizeIndex=(sizeIndex+1)%sizes.length;
  projection.scale.setScalar(sizes[sizeIndex]);
@@ -450,10 +465,14 @@ zoom.onclick=()=>{
 scene.add(anchor);anchor.add(projection);anchor.visible=false;anchor.matrixAutoUpdate=false;
 function resize(){W=stage.clientWidth;H=stage.clientHeight;renderer.setPixelRatio(Math.min(devicePixelRatio,active?1.25:2));renderer.setSize(W,H,false);cam.aspect=W/H;cam.updateProjectionMatrix();if(active&&proj){let a=video.videoWidth/video.videoHeight,b=W/H;cam.projectionMatrix.fromArray(proj);cam.projectionMatrix.elements[0]*=Math.max(1,a/b);cam.projectionMatrix.elements[5]*=Math.max(1,b/a);cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert()}}
 resize();window.addEventListener('resize',resize);
-function stop(){motto.visible=false;meter.hidden=true;since=samples=frames=0;active=false;controller?.stopProcessVideo();video.srcObject?.getTracks().forEach(t=>t.stop());video.srcObject=null;anchor.matrix.identity();anchor.matrixWorldNeedsUpdate=true;anchor.visible=false;renderer.clear();cover.hidden=false;zoom.hidden=replay.hidden=true;btn.textContent='Start AR';msg.textContent='Lay the card flat, logo up. View it from an angle.';resize()}
+function stop(){motto.visible=false;meter.hidden=true;since=samples=frames=0;active=false;controller?.stopProcessVideo();video.srcObject?.getTracks().forEach(t=>t.stop());video.srcObject=null;anchor.matrix.identity();anchor.matrixWorldNeedsUpdate=true;anchor.visible=false;renderer.clear();cover.hidden=false;zoom.hidden=replay.hidden=true;btn.textContent='Start AR';choose(flatMode);resize()}
 btn.onclick=async()=>{if(active){stop();return}
 btn.disabled=true;msg.textContent='Opening camera…';
 try{video.srcObject=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:800},height:{ideal:600},frameRate:{ideal:60}},audio:false});await video.play();cover.hidden=true;
+if(flatMode&&!illustration){
+ illustration=await makeRidge(T,grade,ease);
+ projection.add(illustration.panel);
+}
 let {Controller}=await import('./mind.js');video.width=video.videoWidth;video.height=video.videoHeight;
 let center=new T.Matrix4().makeTranslation(262,266,0).scale(new T.Vector3(524,524,524));
 const session=new Controller({inputWidth:video.width,inputHeight:video.height,maxTrack:1,warmupTolerance:2,missTolerance:3,onUpdate:d=>{
@@ -469,6 +488,11 @@ function draw(t){
  const dt=lastFrame===null?0:Math.min(.1,Math.max(0,t-lastFrame)/1000);
  lastFrame=t;elapsed+=dt;
  smoothPose(dt);
+ if(flatMode){
+  illustration.paint(elapsed,hike,standingAt,anchor);
+  renderer.render(scene,cam);if(diagnostics)measure(t);
+  return;
+ }
  project(elapsed);
  const time=Math.max(0,elapsed-.48);
 mountains.scale.y=.07+.93*ease(.15,2.1,time);
@@ -488,3 +512,37 @@ eagle.rotation.set(.13,-angle+PI,.21*sin(angle),'YXZ');
 wings.forEach((m,i)=>m.rotation.z=(i?1:-1)*(.1+.37*sin(time*7)*Math.max(0,cos(time*1.3))));
 renderer.render(scene,cam);if(diagnostics)measure(t)}
 function loop(t){draw(t);requestAnimationFrame(loop)}requestAnimationFrame(loop)
+
+// Optional, user-initiated screening link for a meeting without a printed card.
+if(flatMode&&new URLSearchParams(location.search).has('preview')){
+ document.body.classList.add('screening');
+ $('#modes').style.display='none';
+ const printButton=zoom.nextElementSibling;
+ printButton.hidden=true;
+ btn.textContent='Play preview';
+ msg.textContent='Silhouette preview • No camera needed';
+ const launch=document.createElement('a');
+ launch.href='?scene=silhouette&v=11';launch.textContent='Open AR';
+ btn.after(launch);
+ btn.onclick=async()=>{
+  btn.disabled=true;
+  try{
+   if(!illustration){
+    illustration=await makeRidge(T,grade,ease);
+    illustration.canvas.style.cssText='width:100%;height:100%;object-fit:contain;position:absolute;inset:0';
+    stage.append(illustration.canvas);
+   }
+   cover.hidden=true;
+   btn.textContent='Replay';
+   let start;
+   cancelAnimationFrame(btn.frame);
+   function screenFrame(now){
+    start??=now;
+    illustration.paint((now-start)/1000,hike,standingAt,anchor);
+    btn.frame=requestAnimationFrame(screenFrame);
+   }
+   btn.frame=requestAnimationFrame(screenFrame);
+  }catch(e){msg.textContent='Could not load the illustration. Tap to retry.'}
+  finally{btn.disabled=false}
+ };
+}
