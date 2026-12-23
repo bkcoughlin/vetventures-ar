@@ -3,17 +3,17 @@
 *{box-sizing:border-box}body{margin:0;background:#09251c;color:#fff5dc;font:16px system-ui;text-align:center}header{padding:3vh 0;font-weight:800;letter-spacing:.18em;font-size:13px;color:#ffc268}
 #stage{position:relative;width:min(100%,760px);height:60svh;margin:auto;overflow:hidden;background:radial-gradient(ellipse at 50% 60%,#547874,#163a35 74%);border-radius:18px}
 video,#art{position:absolute;inset:0;width:100%;height:100%}video{object-fit:cover}
-button{border:0;border-radius:30px;background:#ffba48;color:#10271b;padding:14px 21px;font:bold 15px system-ui;margin:5px}button+button{background:#fdf0cf}p{margin:15px auto;max-width:90%;font-size:15px}
+button{border:0;border-radius:30px;background:#ffba48;color:#10271b;padding:14px clamp(9px,3vw,21px);font:bold 15px system-ui;margin:5px}button+button{background:#fdf0cf}p{margin:15px auto;max-width:90%;font-size:15px}
 a{color:#ffce79}#paper{display:none}.side{width:3.5in;height:2in;position:relative;overflow:hidden;border:1px solid #102d22;display:flex;align-items:center;justify-content:center;background:#fff6de;color:#123627}
 .side img{height:1.84in;z-index:2}.side svg{position:absolute;width:100%;height:100%;left:0;top:0}
 .back{background:#103628;color:#fff6de;text-align:left;gap:.17in}.back div{width:1.97in;font:11px/1.4 Arial}.back strong{font: bold 21px Georgia}.back small{letter-spacing:1.6px;font:bold 10px Arial;color:#ffc568}
 #code{width:.8in;height:.8in;box-shadow:0 0 0 .125in white}
 @page{size:letter;margin:.5in}@media print{body{background:white}body>*:not(#paper){display:none!important}#paper{display:block}.sheet{height:9.98in;display:grid;place-items:center;break-after:page}.sheet:last-child{break-after:auto}*{print-color-adjust:exact;-webkit-print-color-adjust:exact}}
 </style>
-<header>VETVENTURES &nbsp; / &nbsp; ON THE RIDGE</header>
+<header>VETVENTURES &nbsp; / &nbsp; ON THE RIDGE &nbsp; · &nbsp; 04</header>
 <div id="stage"><video muted playsinline></video><canvas id="art"></canvas></div>
 <p id="msg">Flip the card and point your camera at the five hikers.</p>
-<button id="start">Start AR</button><button onclick="window.print()">Print card</button>
+<button id="start">Start AR</button><button id="replay">Replay</button><button onclick="window.print()">Print card</button>
 <div id="paper"><div class="sheet"><div class="side"><svg viewBox="0 0 336 192" preserveAspectRatio="none"><circle cx="57" cy="63" r="24" fill="#f9b43b"/><path fill="#91adba" d="M0 96L36 57 70 87 96 65 223 93 287 47 336 87V192H0Z"/><path fill="#4f7881" d="M0 89L59 117 108 81 245 121 317 73 336 96V192H0Z"/><path fill="#143c32" d="M0 113L123 165 336 102V192H0Z"/><g id="trees" fill="#0d2c21"></g></svg><img src="logo.png"></div></div>
 <div class="sheet"><div class="side back"><div><small>VETVENTURES</small><br><strong>Take the trail.</strong><br><br>1 &nbsp; Scan and open the link.<br>2 &nbsp; Tap Start AR and allow camera.<br>3 &nbsp; Flip the card. Aim at the logo.</div><canvas id="code"></canvas></div></div></div>
-<script src="qr.js"></script><script src="three.js"></script><script src="trail.js?v=3"></script>
+<script src="qr.js"></script><script src="three.js"></script><script src="trail.js?v=4"></script>
