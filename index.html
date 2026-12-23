@@ -15,11 +15,11 @@ body{background:#071a21;color:#e3f8ff}header{color:#83e4ff}
 #cover{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:24px;background:radial-gradient(ellipse at center,#174856,#081e29 72%);letter-spacing:.2em;font:bold 12px system-ui;color:#a8f2ff}
 #cover[hidden]{display:none}#cover img{width:min(40%,23svh);filter:drop-shadow(0 0 23px #65dcff40)}
 #start{background:#81eaff}button:disabled{opacity:.55}
-</style>
-<header>VETVENTURES &nbsp; / &nbsp; ON THE RIDGE &nbsp; · &nbsp; 06</header>
+@media(max-width:440px){button{padding:12px 10px;margin:3px;font-size:14px}}</style>
+<header>VETVENTURES &nbsp; / &nbsp; ON THE RIDGE &nbsp; · &nbsp; 07</header>
 <div id="stage"><video muted playsinline></video><canvas id="art"></canvas><div id="cover"><img alt="VetVentures" src="logo.png">CARD EXPERIENCE</div></div>
 <p id="msg">Lay the card flat, logo up. View it from an angle.</p>
-<button id="start">Start AR</button><button id="replay" hidden>Replay</button><button onclick="window.print()">Print card</button>
+<button id="start">Start AR</button><button id="replay" hidden>Replay</button><button id="zoom" hidden>2.5×</button><button onclick="window.print()">Print card</button>
 <div id="paper"><div class="sheet"><div class="side"><svg viewBox="0 0 336 192" preserveAspectRatio="none"><circle cx="57" cy="63" r="24" fill="#f9b43b"/><path fill="#91adba" d="M0 96L36 57 70 87 96 65 223 93 287 47 336 87V192H0Z"/><path fill="#4f7881" d="M0 89L59 117 108 81 245 121 317 73 336 96V192H0Z"/><path fill="#143c32" d="M0 113L123 165 336 102V192H0Z"/><g id="trees" fill="#0d2c21"></g></svg><img src="logo.png"></div></div>
 <div class="sheet"><div class="side back"><div><small>VETVENTURES</small><br><strong>Take the trail.</strong><br><br>1 &nbsp; Scan and open the link.<br>2 &nbsp; Tap Start AR and allow camera.<br>3 &nbsp; Flip the card. Aim at the logo.</div><canvas id="code"></canvas></div></div></div>
-<script src="qr.js"></script><script src="three.js"></script><script src="trail.js?v=6"></script>
+<script src="qr.js"></script><script src="three.js"></script><script src="trail.js?v=7"></script>

@@ -139,24 +139,28 @@ const crew=[
 ];
 function hike(t){
  body.count=bones.count=box.count=0;
- const fall=ease(4.44,5.06,t),rise=ease(7.81,9.44,t);
+ const fall=ease(4.36,4.69,t),rise=ease(7.81,9.44,t);
  const down=fall*(1-rise),turn=ease(5.1,6.12,t)*(1-ease(10.15,11.12,t));
  const brace=ease(5.98,6.95,t)*(1-ease(7.95,9.32,t));
  const grip=ease(6.13,7.03,t)*(1-ease(9.63,10.16,t));
- const trip=ease(4.18,4.58,t)*(1-ease(5.1,5.93,t));
+ // Boot snags mid-stride. Shoulders pitch forward before the knee hits.
+ const snag=ease(4.12,4.29,t),trip=ease(4.25,4.68,t)*(1-ease(4.92,5.87,t));
+ const impact=ease(4.57,4.69,t)*(1-ease(4.69,4.91,t));
+ const flail=ease(4.22,4.43,t)*(1-ease(4.43,4.67,t));
+ const palm=ease(4.43,4.68,t)*(1-ease(4.99,5.56,t));
  const walkIn=ease(1.87,4.66,t);
  const actors=crew.map(([coat,pants,skin,pack],i)=>{
   const lead=i===0,kneel=i===1,wait=.37-i*.332;
   const start=-.097-i*.263,depart=11.12+i*.16;
-  const x=start+(wait-start)*walkIn+(1.026-.283*i-wait)*ease(depart,16+i*.35,t)
+  const x=start+(wait-start)*(kneel?(.76*ease(1.87,4.89,t)+.24*ease(4.26,4.69,t)+.035*trip):walkIn)+(1.026-.283*i-wait)*ease(depart,16+i*.35,t)
     +(kneel?.044*rise:0)+(lead?.028*ease(7.8,9.14,t):0);
   const z=pathZ(x),y=grade(x)+.013;
-  const walk=ease(1.88,2.35,t)*(1-ease(4,4.66,t))+ease(depart,depart+.52,t)*(1-ease(15.34+i*.35,16+i*.35,t));
+  const walk=ease(1.88,2.35,t)*(1-(kneel?ease(4.26,4.55,t):ease(4,4.66,t)))+ease(depart,depart+.52,t)*(1-ease(15.34+i*.35,16+i*.35,t));
   const phase=(x-start)*PI/.117+i*1.4;
   const yaw=lead?turn*PI:0;
   const forward=v(cos(yaw),0,sin(yaw)),side=v(-sin(yaw),0,cos(yaw));
-  const lean=.116+.019*sin(2.9*t+i)*(1-walk)+(lead?.54*brace+.09*grip:kneel?.42*trip+.12*down:0);
-  const height=.196+.006*Math.abs(sin(phase))*walk-(kneel?.092*down:lead?.049*brace:0);
+  const lean=.116+.019*sin(2.9*t+i)*(1-walk)+(lead?.54*brace+.09*grip:kneel?.87*trip+.19*impact+.12*down:0);
+  const height=.196+.006*Math.abs(sin(phase))*walk-(kneel?.092*down+.018*impact:lead?.049*brace:0);
   const hip=v(x,y+height,z);
   const spine=forward.clone().multiplyScalar(sin(lean)).addScaledVector(up,cos(lean));
   const front=forward.clone().multiplyScalar(cos(lean)).addScaledVector(up,-sin(lean));
@@ -198,7 +202,8 @@ function hike(t){
    if(kneel){
     const planted=s>0?.098:-.113;
     foot.lerp(v(x+planted,grade(x+planted)+.04,z+s*.035),down);
-    if(s>0){foot.x-=.044*rise*(1-down)*(1-ease(9.45,10.38,t));foot.y+=.026*trip;}
+    if(s>0){foot.x-=.044*rise*(1-down)*(1-ease(9.45,10.38,t));foot.lerp(v(.014,grade(.014)+.04,pathZ(-.035)+.035),snag*(1-ease(4.38,4.72,t)));}
+    else {foot.x-=.061*flail;foot.y+=.086*flail;}
    }
    const knee=hinge(hipJoint,foot,forward.clone(),.095);
    if(kneel&&s<0)knee.lerp(v(x+.003,y+.022,z-.03),down);
@@ -217,7 +222,11 @@ function hike(t){
    const shoulder=at(.005,.116,s*.055),swing=s*sin(phase)*walk;
    const arm=lead?s===-1:kneel&&s===1;
    let hand=at(.055-.084*swing,-.043+.038*Math.abs(swing),s*.073);
-   if(kneel)hand.addScaledVector(forward,.084*trip).addScaledVector(up,.043*trip);
+   if(kneel){
+    hand.lerp(shoulder.clone().add(v(s>0?.139:-.122,.026,s*.103)),flail);
+    if(s>0)hand.lerp(v(.233,grade(.233)+.019,pathZ(.038)+.086),palm);
+    else hand.lerp(shoulder.clone().add(v(-.137,-.018,-.11)),trip);
+   }
    if(arm)hand.lerp(mid.clone().addScaledVector(line,lead?.037:-.037).addScaledVector(up,lead?.011:-.011),grip);
    else if(lead)hand.addScaledVector(forward,-.132*brace);
    const elbow=hinge(shoulder,hand,forward.clone().negate().addScaledVector(up,-.85),.093);
@@ -348,30 +357,44 @@ const replay=$('#replay'),cover=$('#cover');
 replay.onclick=()=>{if(active&&anchor.visible){elapsed=0;lastFrame=null}};
 const goal=new T.Object3D(),sample=new T.Matrix4();
 let elapsed=0,lastFrame=null;
+const velocity=new V(),delta=new V(),target=new V();
+let measuredAt=0;
 function updatePose(matrix,center){
  if(!matrix){
   meter.hidden=true;since=samples=frames=0;
   if(anchor.visible)msg.textContent='Paused • Aim at the logo to resume';
-  anchor.visible=false;lastFrame=null;replay.hidden=true;renderer.clear();return;
+  anchor.visible=false;lastFrame=null;zoom.hidden=replay.hidden=true;renderer.clear();return;
  }
  sample.fromArray(matrix).multiply(center);
  if(!sample.elements.every(Number.isFinite))return;
+ const now=performance.now(),gap=(now-measuredAt)/1000;
+ measuredAt=now;
+ delta.copy(goal.position);
  sample.decompose(goal.position,goal.quaternion,goal.scale);
  goal.quaternion.normalize();
+ delta.subVectors(goal.position,delta);
+ const step=delta.length()/Math.max(1,goal.scale.x);
+ // Predict only sustained motion. Discard stale, held or reversing samples.
+ if(!anchor.visible||gap<.006||gap>.095||step<.002||step>.14||velocity.dot(delta)<0)
+  velocity.setScalar(0);
+ else velocity.lerp(delta.multiplyScalar(1/gap),.56);
  if(!anchor.visible){
   // Reacquire at the new location without flying in from the old one.
   anchor.position.copy(goal.position);anchor.quaternion.copy(goal.quaternion);
   anchor.scale.copy(goal.scale);anchor.visible=true;lastFrame=null;
-  replay.hidden=false;msg.textContent='Keep the logo in view. Lower your phone for a side view.';
+  zoom.hidden=replay.hidden=false;msg.textContent='Keep the logo in view. Tap × to change size.';
  }
 }
 function smoothPose(dt){
  const distance=anchor.position.distanceTo(goal.position)/Math.max(1,goal.scale.x);
  const angle=anchor.quaternion.angleTo(goal.quaternion);
- // Damp small tremors more than intentional camera movement.
- const motion=ease(.009,.058,Math.max(distance,angle*.39));
- const weight=1-Math.exp(-dt/(.095-.082*motion));
- anchor.position.lerp(goal.position,weight);
+ const motion=ease(.006,.032,Math.max(distance,angle*.36));
+ const weight=1-Math.exp(-dt/(.088-.080*motion));
+ const age=(performance.now()-measuredAt)/1000;
+ const lead=Math.min(.028,.016+age)*(1-ease(.033,.075,age))*motion;
+ delta.copy(velocity).multiplyScalar(lead).clampLength(0,.033*goal.scale.x);
+ target.copy(goal.position).add(delta);
+ anchor.position.lerp(target,weight);
  anchor.quaternion.slerp(goal.quaternion,weight);
  anchor.scale.lerp(goal.scale,weight);
  anchor.updateMatrix();
@@ -394,10 +417,18 @@ function measure(t){
  meter.hidden=false;samples=frames=0;since=t;
 }
 let active=false,controller,anchor=new T.Group(),W,H,proj;
-scene.add(anchor);anchor.add(world,projector);anchor.visible=false;anchor.matrixAutoUpdate=false;
+const projection=new T.Group(),zoom=$('#zoom'),sizes=[2.5,3,1,2];
+let sizeIndex=0;
+projection.add(world,projector);projection.scale.setScalar(sizes[0]);
+zoom.onclick=()=>{
+ sizeIndex=(sizeIndex+1)%sizes.length;
+ projection.scale.setScalar(sizes[sizeIndex]);
+ zoom.textContent=sizes[sizeIndex]+'×';
+};
+scene.add(anchor);anchor.add(projection);anchor.visible=false;anchor.matrixAutoUpdate=false;
 function resize(){W=stage.clientWidth;H=stage.clientHeight;renderer.setPixelRatio(Math.min(devicePixelRatio,active?1.25:2));renderer.setSize(W,H,false);cam.aspect=W/H;cam.updateProjectionMatrix();if(active&&proj){let a=video.videoWidth/video.videoHeight,b=W/H;cam.projectionMatrix.fromArray(proj);cam.projectionMatrix.elements[0]*=Math.max(1,a/b);cam.projectionMatrix.elements[5]*=Math.max(1,b/a);cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert()}}
 resize();window.addEventListener('resize',resize);
-function stop(){meter.hidden=true;since=samples=frames=0;active=false;controller?.stopProcessVideo();video.srcObject?.getTracks().forEach(t=>t.stop());video.srcObject=null;anchor.matrix.identity();anchor.matrixWorldNeedsUpdate=true;anchor.visible=false;renderer.clear();cover.hidden=false;replay.hidden=true;btn.textContent='Start AR';msg.textContent='Lay the card flat, logo up. View it from an angle.';resize()}
+function stop(){meter.hidden=true;since=samples=frames=0;active=false;controller?.stopProcessVideo();video.srcObject?.getTracks().forEach(t=>t.stop());video.srcObject=null;anchor.matrix.identity();anchor.matrixWorldNeedsUpdate=true;anchor.visible=false;renderer.clear();cover.hidden=false;zoom.hidden=replay.hidden=true;btn.textContent='Start AR';msg.textContent='Lay the card flat, logo up. View it from an angle.';resize()}
 btn.onclick=async()=>{if(active){stop();return}
 btn.disabled=true;msg.textContent='Opening camera…';
 try{video.srcObject=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:800},height:{ideal:600},frameRate:{ideal:60}},audio:false});await video.play();cover.hidden=true;
