@@ -143,9 +143,10 @@ const gait=[
  [.119, .35, .89], [.103, 3.72, 1.04], [.128, 1.16, .76],
  [.097, 4.93, .96], [.112, 2.58, .81]
 ];
+const standingAt=8.04;
 function hike(t){
  body.count=bones.count=box.count=0;
- const fall=ease(4.36,4.69,t),rise=ease(6.27,8.04,t);
+ const fall=ease(4.36,4.69,t),rise=ease(6.27,standingAt,t);
  const down=fall*(1-rise),turn=ease(4.49,5.14,t)*(1-ease(8.9,9.86,t));
  const brace=ease(5.02,5.85,t)*(1-ease(6.45,7.95,t));
  const grip=ease(5.39,6.04,t)*(1-ease(8.34,8.83,t));
@@ -274,7 +275,29 @@ const dawn=sprite(512,512,g=>{
  for(let [k,c] of [[0,'#fffce9'],[.365,'#ffc14e'],[.37,'#ffb52c99'],[1,'#ff992000']])f.addColorStop(k,c);
  g.fillStyle=f;g.fillRect(0,0,512,512)
 });dawn.scale.set(1.62,1.62,1);
-const motto=$('#motto');
+// A camera-facing inscription just out from the lip of the trail.
+const motto=sprite(1024,150,g=>{
+ g.font='bold 79px Georgia,serif';g.textAlign='center';
+ g.shadowColor='#061e21';g.shadowBlur=13;g.shadowOffsetY=4;
+ g.fillStyle='#fff4ce';g.strokeStyle='#0b262bc9';g.lineWidth=6;
+ const words='No veteran climbs alone.';
+ g.strokeText(words,512,99,952);g.fillText(words,512,99,952);
+});
+motto.visible=false;motto.renderOrder=20;motto.material.depthTest=false;
+const labelPoint=new V();
+function showMotto(t){
+ const fade=ease(standingAt+.1,standingAt+.86,t);
+ motto.visible=fade>0;
+ if(!motto.visible)return;
+ motto.material.opacity=fade;
+ motto.position.set(.02,.062+.056*fade+.009*sin(t*1.9),.74);
+ // Preserve perspective until the lettering approaches the viewport width.
+ motto.getWorldPosition(labelPoint);
+ const span=world.matrixWorld.elements;
+ const unit=Math.hypot(span[0],span[1],span[2]);
+ const width=Math.min(2.13,1.84*Math.abs(labelPoint.z)/(unit*cam.projectionMatrix.elements[0]));
+ motto.scale.set(width,width*150/1024,1);
+}
 const clouds=[];
 for(let i=0;i<5;i++){
  const cloud=sprite(512,128,g=>{
@@ -364,12 +387,12 @@ function project(t){
  pool.material.opacity=.82*shimmer;
 }
 const replay=$('#replay'),cover=$('#cover');
-replay.onclick=()=>{if(active&&anchor.visible){elapsed=0;lastFrame=null;motto.hidden=true}};
+replay.onclick=()=>{if(active&&anchor.visible){elapsed=0;lastFrame=null;motto.visible=false}};
 const goal=new T.Object3D(),sample=new T.Matrix4();
 let elapsed=0,lastFrame=null;
 function updatePose(matrix,center){
  if(!matrix){
-  motto.hidden=true;meter.hidden=true;since=samples=frames=0;
+  motto.visible=false;meter.hidden=true;since=samples=frames=0;
   if(anchor.visible)msg.textContent='Paused • Aim at the logo to resume';
   anchor.visible=false;lastFrame=null;zoom.hidden=replay.hidden=true;renderer.clear();return;
  }
@@ -427,7 +450,7 @@ zoom.onclick=()=>{
 scene.add(anchor);anchor.add(projection);anchor.visible=false;anchor.matrixAutoUpdate=false;
 function resize(){W=stage.clientWidth;H=stage.clientHeight;renderer.setPixelRatio(Math.min(devicePixelRatio,active?1.25:2));renderer.setSize(W,H,false);cam.aspect=W/H;cam.updateProjectionMatrix();if(active&&proj){let a=video.videoWidth/video.videoHeight,b=W/H;cam.projectionMatrix.fromArray(proj);cam.projectionMatrix.elements[0]*=Math.max(1,a/b);cam.projectionMatrix.elements[5]*=Math.max(1,b/a);cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert()}}
 resize();window.addEventListener('resize',resize);
-function stop(){motto.hidden=true;meter.hidden=true;since=samples=frames=0;active=false;controller?.stopProcessVideo();video.srcObject?.getTracks().forEach(t=>t.stop());video.srcObject=null;anchor.matrix.identity();anchor.matrixWorldNeedsUpdate=true;anchor.visible=false;renderer.clear();cover.hidden=false;zoom.hidden=replay.hidden=true;btn.textContent='Start AR';msg.textContent='Lay the card flat, logo up. View it from an angle.';resize()}
+function stop(){motto.visible=false;meter.hidden=true;since=samples=frames=0;active=false;controller?.stopProcessVideo();video.srcObject?.getTracks().forEach(t=>t.stop());video.srcObject=null;anchor.matrix.identity();anchor.matrixWorldNeedsUpdate=true;anchor.visible=false;renderer.clear();cover.hidden=false;zoom.hidden=replay.hidden=true;btn.textContent='Start AR';msg.textContent='Lay the card flat, logo up. View it from an angle.';resize()}
 btn.onclick=async()=>{if(active){stop();return}
 btn.disabled=true;msg.textContent='Opening camera…';
 try{video.srcObject=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:800},height:{ideal:600},frameRate:{ideal:60}},audio:false});await video.play();cover.hidden=true;
@@ -457,8 +480,7 @@ hike(trailTime);box.visible=body.visible=bones.visible=time>1.86;
 let sunrise=ease(4,13,time);
 sun.intensity=1.25+1.36*sunrise;light.color.set(0xcfe6ff).lerp(tint.set(0xfff0d3),sunrise);
 dawn.position.set(-.56,.23+1.01*sunrise,-.87);dawn.material.opacity=ease(2,6,time);
-motto.hidden=trailTime<=16;
-if(!motto.hidden)motto.style.opacity=ease(16,18,trailTime);
+showMotto(trailTime);
 clouds.forEach((c,i)=>{c.position.set((i%2?1:-1)*(.76+.39*sin(.21*time+i)),.62+i*.16,-.22+.19*cos(i));c.material.opacity=.65*ease(1,3,time)});
 let angle=.69*time;
 eagle.visible=time>2;eagle.position.set(1.06*cos(angle),1.34+.11*sin(angle*2),.53*sin(angle));
