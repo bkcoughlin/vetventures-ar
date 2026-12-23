@@ -407,7 +407,8 @@ function updatePose(matrix,center){
   // Reacquire at the new location without flying in from the old one.
   anchor.position.copy(goal.position);anchor.quaternion.copy(goal.quaternion);
   anchor.scale.copy(goal.scale);anchor.visible=true;lastFrame=null;
-  zoom.hidden=replay.hidden=false;msg.textContent=flatMode?'Lower your phone for a front view. Tap × to change size.':'Keep the logo in view. Tap × to change size.';
+  zoom.hidden=logoMode;replay.hidden=false;
+  msg.textContent=logoMode?'Keep the whole logo in view.':flatMode?'Lower your phone for a front view. Tap × to change size.':'Keep the logo in view. Tap × to change size.';
  }
 }
 function smoothPose(dt){
@@ -417,8 +418,8 @@ function smoothPose(dt){
  // at the top of the enlarged projection. Never extrapolate past a sample.
  const motion=ease(.013,.052,distance);
  const rotation=ease(.032,.115,angle);
- const weight=1-Math.exp(-dt/(.112-.098*motion));
- const turnWeight=1-Math.exp(-dt/(.14-.119*rotation));
+ const weight=1-Math.exp(-dt/(logoMode ? .052-.041*motion:.112-.098*motion));
+ const turnWeight=1-Math.exp(-dt/(logoMode ? .065-.051*rotation:.14-.119*rotation));
  anchor.position.lerp(goal.position,weight);
  anchor.quaternion.slerp(goal.quaternion,turnWeight);
  anchor.scale.lerp(goal.scale,weight);
@@ -445,18 +446,23 @@ let active=false,controller,anchor=new T.Group(),W,H,proj;
 const projection=new T.Group(),zoom=$('#zoom'),sizes=[2.5,3,1,2];
 let sizeIndex=0;
 projection.add(world,projector);projection.scale.setScalar(sizes[0]);
-let flatMode=false,illustration;
-function choose(flat){
- flatMode=flat;
- $('#classic').setAttribute('aria-pressed',String(!flat));
- $('#flat').setAttribute('aria-pressed',String(flat));
- world.visible=projector.visible=!flat;
- if(illustration)illustration.panel.visible=flat;
- msg.textContent=flat?'Lay the card flat, logo up. Lower your phone to face the upright scene.':'Lay the card flat, logo up. View it from an angle.';
+let flatMode=false,logoMode=false,illustration,badge;
+const query=new URLSearchParams(location.search);
+function choose(mode){
+ flatMode=mode==='silhouette';logoMode=mode==='logo';
+ $('#badgeMode').setAttribute('aria-pressed',String(logoMode));
+ $('#classic').setAttribute('aria-pressed',String(!flatMode&&!logoMode));
+ $('#flat').setAttribute('aria-pressed',String(flatMode));
+ projection.visible=!logoMode;
+ world.visible=projector.visible=!flatMode&&!logoMode;
+ if(illustration)illustration.panel.visible=flatMode;
+ if(badge)badge.panel.visible=logoMode;
+ msg.textContent=logoMode?'Point your camera straight at the VetVentures logo.':flatMode?'Lay the card flat, logo up. Lower your phone to face the upright scene.':'Lay the card flat, logo up. View it from an angle.';
 }
-$('#classic').onclick=()=>choose(false);
-$('#flat').onclick=()=>choose(true);
-choose(new URLSearchParams(location.search).get('scene')==='silhouette');
+$('#classic').onclick=()=>choose('3d');
+$('#flat').onclick=()=>choose('silhouette');
+$('#badgeMode').onclick=()=>choose('logo');
+choose(query.get('scene')||(query.get('v')==='11'?'3d':'logo'));
 zoom.onclick=()=>{
  sizeIndex=(sizeIndex+1)%sizes.length;
  projection.scale.setScalar(sizes[sizeIndex]);
@@ -465,10 +471,15 @@ zoom.onclick=()=>{
 scene.add(anchor);anchor.add(projection);anchor.visible=false;anchor.matrixAutoUpdate=false;
 function resize(){W=stage.clientWidth;H=stage.clientHeight;renderer.setPixelRatio(Math.min(devicePixelRatio,active?1.25:2));renderer.setSize(W,H,false);cam.aspect=W/H;cam.updateProjectionMatrix();if(active&&proj){let a=video.videoWidth/video.videoHeight,b=W/H;cam.projectionMatrix.fromArray(proj);cam.projectionMatrix.elements[0]*=Math.max(1,a/b);cam.projectionMatrix.elements[5]*=Math.max(1,b/a);cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert()}}
 resize();window.addEventListener('resize',resize);
-function stop(){motto.visible=false;meter.hidden=true;since=samples=frames=0;active=false;controller?.stopProcessVideo();video.srcObject?.getTracks().forEach(t=>t.stop());video.srcObject=null;anchor.matrix.identity();anchor.matrixWorldNeedsUpdate=true;anchor.visible=false;renderer.clear();cover.hidden=false;zoom.hidden=replay.hidden=true;btn.textContent='Start AR';choose(flatMode);resize()}
+function stop(){motto.visible=false;meter.hidden=true;since=samples=frames=0;active=false;controller?.stopProcessVideo();video.srcObject?.getTracks().forEach(t=>t.stop());video.srcObject=null;anchor.matrix.identity();anchor.matrixWorldNeedsUpdate=true;anchor.visible=false;renderer.clear();cover.hidden=false;zoom.hidden=replay.hidden=true;btn.textContent='Start AR';choose(logoMode?'logo':flatMode?'silhouette':'3d');resize()}
 btn.onclick=async()=>{if(active){stop();return}
 btn.disabled=true;msg.textContent='Opening camera…';
 try{video.srcObject=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:800},height:{ideal:600},frameRate:{ideal:60}},audio:false});await video.play();cover.hidden=true;
+if(logoMode&&!badge){
+ badge=await makeBadge(T,ease);
+ // Bind to the full tracked rectangle, bypass all projection and zoom transforms.
+ anchor.add(badge.panel);
+}
 if(flatMode&&!illustration){
  illustration=await makeRidge(T,grade,ease);
  projection.add(illustration.panel);
@@ -488,8 +499,9 @@ function draw(t){
  const dt=lastFrame===null?0:Math.min(.1,Math.max(0,t-lastFrame)/1000);
  lastFrame=t;elapsed+=dt;
  smoothPose(dt);
- if(flatMode){
-  illustration.paint(elapsed,hike,standingAt,anchor);
+ if(logoMode||flatMode){
+  if(logoMode)badge.paint(elapsed);
+  else illustration.paint(elapsed,hike,standingAt,anchor);
   renderer.render(scene,cam);if(diagnostics)measure(t);
   return;
  }
@@ -514,21 +526,22 @@ renderer.render(scene,cam);if(diagnostics)measure(t)}
 function loop(t){draw(t);requestAnimationFrame(loop)}requestAnimationFrame(loop)
 
 // Optional, user-initiated screening link for a meeting without a printed card.
-if(flatMode&&new URLSearchParams(location.search).has('preview')){
+if((flatMode||logoMode)&&query.has('preview')){
+ if(logoMode)document.body.classList.add('logo');
  document.body.classList.add('screening');
  $('#modes').style.display='none';
  const printButton=zoom.nextElementSibling;
  printButton.hidden=true;
  btn.textContent='Play preview';
- msg.textContent='Silhouette preview • No camera needed';
+ msg.textContent=logoMode?'Animated logo • No camera needed':'Silhouette preview • No camera needed';
  const launch=document.createElement('a');
- launch.href='?scene=silhouette&v=11';launch.textContent='Open AR';
+ launch.href=logoMode?'?scene=logo&v=12':'?scene=silhouette&v=12';launch.textContent='Open AR';
  btn.after(launch);
  btn.onclick=async()=>{
   btn.disabled=true;
   try{
    if(!illustration){
-    illustration=await makeRidge(T,grade,ease);
+    illustration=logoMode?await makeBadge(T,ease,true):await makeRidge(T,grade,ease);
     illustration.canvas.style.cssText='width:100%;height:100%;object-fit:contain;position:absolute;inset:0';
     stage.append(illustration.canvas);
    }
@@ -539,7 +552,7 @@ if(flatMode&&new URLSearchParams(location.search).has('preview')){
    function screenFrame(now){
     start??=now;
     illustration.paint((now-start)/1000,hike,standingAt,anchor);
-    btn.frame=requestAnimationFrame(screenFrame);
+    if(!logoMode||now-start<19600)btn.frame=requestAnimationFrame(screenFrame);
    }
    btn.frame=requestAnimationFrame(screenFrame);
   }catch(e){msg.textContent='Could not load the illustration. Tap to retry.'}
