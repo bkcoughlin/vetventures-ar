@@ -535,7 +535,7 @@ if((flatMode||logoMode)&&query.has('preview')){
  btn.textContent='Play preview';
  msg.textContent=logoMode?'Animated logo • No camera needed':'Silhouette preview • No camera needed';
  const launch=document.createElement('a');
- launch.href=logoMode?'?scene=logo&v=12':'?scene=silhouette&v=12';launch.textContent='Open AR';
+ launch.href=logoMode?'?scene=logo&v=13':'?scene=silhouette&v=13';launch.textContent='Open AR';
  btn.after(launch);
  btn.onclick=async()=>{
   btn.disabled=true;

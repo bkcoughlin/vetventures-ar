@@ -275,20 +275,19 @@ async function makeBadge(T,ease,preview=false){
  }
  let settled=false;
  function paint(t){
-  if(settled&&t>=19.55)return;
-  settled=t>=19.55;
+  if(settled&&t>=19.92)return;
+  settled=t>=19.92;
   g.clearRect(0,0,W,H);
-  // The camera already supplies the static print. Only the preview needs the
-  // original pixels, so a noisy pose cannot double the type or outer edge.
-  if(preview)g.drawImage(logo,0,0,W,H);
+  // Composite the full badge in both modes so the moving scene shares the printed artwork’s color and contrast.
+  g.drawImage(logo,0,0,W,H);
   const live=ease(.28,.94,t)*(1-ease(18.6,19.55,t));
-  panel.material.opacity=live;
+  panel.material.opacity=ease(0,.26,t)*(1-ease(19.55,19.92,t));
   if(live>0){
    const travel=t<12?205*clamp((t-1.29)/6.14):205+180*clamp((t-12.35)/5.42);
    landscape(t,travel);
    g.drawImage(frame,0,0,W,H);
    hikers(t);
-   if(preview&&live<1){
+   if(live<1){
     g.save();g.beginPath();g.rect(68,87,352,209);g.clip();
     g.globalAlpha=1-live;g.drawImage(logo,0,0,W,H);g.restore();
    }
