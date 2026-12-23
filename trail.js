@@ -137,6 +137,12 @@ const crew=[
  [0xb94030,0x414538,0x694431,0x253842],
  [0xd38a31,0x25343d,0xd09464,0x434832]
 ];
+// Distinct stride lengths, starting phases and arm ranges. Keep each
+// hiker in balance with their own footsteps even when the group slows.
+const gait=[
+ [.119, .35, .89], [.103, 3.72, 1.04], [.128, 1.16, .76],
+ [.097, 4.93, .96], [.112, 2.58, .81]
+];
 function hike(t){
  body.count=bones.count=box.count=0;
  const fall=ease(4.36,4.69,t),rise=ease(6.27,8.04,t);
@@ -148,15 +154,20 @@ function hike(t){
  const impact=ease(4.57,4.69,t)*(1-ease(4.69,4.91,t));
  const flail=ease(4.22,4.43,t)*(1-ease(4.43,4.67,t));
  const palm=ease(4.43,4.68,t)*(1-ease(4.99,5.56,t));
- const walkIn=ease(1.87,4.66,t);
+
  const actors=crew.map(([coat,pants,skin,pack],i)=>{
   const lead=i===0,kneel=i===1,wait=.37-i*.332;
-  const start=-.097-i*.263,depart=11.12+i*.16;
-  const x=start+(wait-start)*(kneel?(.76*ease(1.87,4.89,t)+.24*ease(4.26,4.69,t)+.035*trip):walkIn)+(1.026-.283*i-wait)*ease(depart,16+i*.35,t)
+  const begin=-.45+i*.073;
+  const walkIn=ease(begin,4.66+i*.07,t);
+  const start=-.309-i*.232,depart=11.12+i*.16;
+  const x=start+(wait-start)*(kneel?(.84*ease(begin,4.89,t)+.16*ease(4.26,4.69,t)+.035*trip):walkIn)+(1.026-.283*i-wait)*ease(depart,16+i*.35,t)
     +(kneel?.044*rise:0)+(lead?.028*ease(6.3,7.84,t):0);
   const z=pathZ(x),y=grade(x)+.013;
-  const walk=ease(1.88,2.35,t)*(1-(kneel?ease(4.26,4.55,t):ease(4,4.66,t)))+ease(depart,depart+.52,t)*(1-ease(15.34+i*.35,16+i*.35,t));
-  const phase=(x-start)*PI/.117+i*1.4;
+  const walk=ease(begin,begin+.51,t)*(1-(kneel?ease(4.26,4.55,t):ease(4+i*.07,4.66+i*.07,t)))+ease(depart,depart+.52,t)*(1-ease(15.34+i*.35,16+i*.35,t));
+  const [stride,offsetPhase,range]=gait[i];
+  const phase=(x-start)*PI/stride+offsetPhase;
+  const swingPhase=phase+.22*sin(1.8*t+offsetPhase)+.09*sin(3.4*t+i);
+  const amplitude=range*(.91+.09*sin(t*2.2+i));
   const yaw=lead?turn*PI:0;
   const forward=v(cos(yaw),0,sin(yaw)),side=v(-sin(yaw),0,cos(yaw));
   const lean=.116+.019*sin(2.9*t+i)*(1-walk)+(lead?.54*brace+.09*grip:kneel?.87*trip+.19*impact+.12*down:0);
@@ -195,7 +206,7 @@ function hike(t){
    const hipJoint=hip.clone().addScaledVector(side,s*.025);
    const cycle=(phase+(s>0?PI:0))/(2*PI),u=cycle-Math.floor(cycle);
    const lift=u<.5?0:sin((u-.5)*2*PI);
-   const offset=u<.5?.0585-u*.234:-.0585+.117*ease(.5,1,u);
+   const offset=u<.5?stride*(.5-2*u):stride*(ease(.5,1,u)-.5);
    let foot=v(x,y+.028,z).addScaledVector(forward,offset*walk+(1-walk)*s*.039).addScaledVector(side,s*.033);
    foot.y=grade(foot.x)+.04+lift*.048*walk;
    if(lead)foot.x-=.028*ease(6.3,7.84,t)*(1-ease(8.9,10.05,t));
@@ -212,15 +223,15 @@ function hike(t){
    round(0x28221d,foot.clone().addScaledVector(forward,.012),.041,.022,.023,qFlat);
    rect(0x171b19,foot.clone().addScaledVector(forward,.012).addScaledVector(up,-.017),.073,.009,.043,qFlat);
   }
-  return {lead,kneel,skin,coat,forward,at,round,phase,walk};
+  return {lead,kneel,skin,coat,forward,at,round,swingPhase,amplitude,walk};
  });
  // Local +side is forward cross up, the anatomical right even after turning.
  // Both hands pass the opposite wrist and close on the forearm.
  const A=actors[0].at(.005,.116,.055),B=actors[1].at(.005,.116,.055);
  const mid=A.clone().lerp(B,.5),line=B.clone().sub(A).normalize();
- for(const {lead,kneel,skin,coat,forward,at,round,phase,walk} of actors){
+ for(const {lead,kneel,skin,coat,forward,at,round,swingPhase,amplitude,walk} of actors){
   for(const s of [-1,1]){
-   const shoulder=at(.005,.116,s*.055),swing=s*sin(phase)*walk;
+   const shoulder=at(.005,.116,s*.055),swing=-s*cos(swingPhase+s*.12)*amplitude*walk;
    const arm=(lead||kneel)&&s===1;
    let hand=at(.055-.084*swing,-.043+.038*Math.abs(swing),s*.073);
    if(kneel){
@@ -263,10 +274,7 @@ const dawn=sprite(512,512,g=>{
  for(let [k,c] of [[0,'#fffce9'],[.365,'#ffc14e'],[.37,'#ffb52c99'],[1,'#ff992000']])f.addColorStop(k,c);
  g.fillStyle=f;g.fillRect(0,0,512,512)
 });dawn.scale.set(1.62,1.62,1);
-const motto=sprite(1024,150,g=>{
- g.shadowColor='#0a1f1e';g.shadowBlur=13;g.shadowOffsetY=4;g.textAlign='center';g.fillStyle='#fff4ce';g.font='bold 75px Georgia,serif';
- for(let i=0;i<3;i++)g.fillText('No veteran climbs alone.',512,98)
-});motto.scale.set(2.15,.315,1);
+const motto=$('#motto');
 const clouds=[];
 for(let i=0;i<5;i++){
  const cloud=sprite(512,128,g=>{
@@ -356,12 +364,12 @@ function project(t){
  pool.material.opacity=.82*shimmer;
 }
 const replay=$('#replay'),cover=$('#cover');
-replay.onclick=()=>{if(active&&anchor.visible){elapsed=0;lastFrame=null}};
+replay.onclick=()=>{if(active&&anchor.visible){elapsed=0;lastFrame=null;motto.hidden=true}};
 const goal=new T.Object3D(),sample=new T.Matrix4();
 let elapsed=0,lastFrame=null;
 function updatePose(matrix,center){
  if(!matrix){
-  meter.hidden=true;since=samples=frames=0;
+  motto.hidden=true;meter.hidden=true;since=samples=frames=0;
   if(anchor.visible)msg.textContent='Paused • Aim at the logo to resume';
   anchor.visible=false;lastFrame=null;zoom.hidden=replay.hidden=true;renderer.clear();return;
  }
@@ -419,7 +427,7 @@ zoom.onclick=()=>{
 scene.add(anchor);anchor.add(projection);anchor.visible=false;anchor.matrixAutoUpdate=false;
 function resize(){W=stage.clientWidth;H=stage.clientHeight;renderer.setPixelRatio(Math.min(devicePixelRatio,active?1.25:2));renderer.setSize(W,H,false);cam.aspect=W/H;cam.updateProjectionMatrix();if(active&&proj){let a=video.videoWidth/video.videoHeight,b=W/H;cam.projectionMatrix.fromArray(proj);cam.projectionMatrix.elements[0]*=Math.max(1,a/b);cam.projectionMatrix.elements[5]*=Math.max(1,b/a);cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert()}}
 resize();window.addEventListener('resize',resize);
-function stop(){meter.hidden=true;since=samples=frames=0;active=false;controller?.stopProcessVideo();video.srcObject?.getTracks().forEach(t=>t.stop());video.srcObject=null;anchor.matrix.identity();anchor.matrixWorldNeedsUpdate=true;anchor.visible=false;renderer.clear();cover.hidden=false;zoom.hidden=replay.hidden=true;btn.textContent='Start AR';msg.textContent='Lay the card flat, logo up. View it from an angle.';resize()}
+function stop(){motto.hidden=true;meter.hidden=true;since=samples=frames=0;active=false;controller?.stopProcessVideo();video.srcObject?.getTracks().forEach(t=>t.stop());video.srcObject=null;anchor.matrix.identity();anchor.matrixWorldNeedsUpdate=true;anchor.visible=false;renderer.clear();cover.hidden=false;zoom.hidden=replay.hidden=true;btn.textContent='Start AR';msg.textContent='Lay the card flat, logo up. View it from an angle.';resize()}
 btn.onclick=async()=>{if(active){stop();return}
 btn.disabled=true;msg.textContent='Opening camera…';
 try{video.srcObject=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:800},height:{ideal:600},frameRate:{ideal:60}},audio:false});await video.play();cover.hidden=true;
@@ -443,11 +451,14 @@ function draw(t){
 mountains.scale.y=.07+.93*ease(.15,2.1,time);
 if(time<3.6||!forest.userData.grown)grow(time);
 forest.userData.grown=time>=3.6;
-hike(time);box.visible=body.visible=bones.visible=time>1.86;
+// The boot catches at 2.80 + 4.12 seconds of tracked playback.
+const trailTime=elapsed-2.8;
+hike(trailTime);box.visible=body.visible=bones.visible=time>1.86;
 let sunrise=ease(4,13,time);
 sun.intensity=1.25+1.36*sunrise;light.color.set(0xcfe6ff).lerp(tint.set(0xfff0d3),sunrise);
 dawn.position.set(-.56,.23+1.01*sunrise,-.87);dawn.material.opacity=ease(2,6,time);
-motto.position.set(0,1.69+.14*ease(16,18,time),-.14);motto.material.opacity=ease(16,18,time);
+motto.hidden=trailTime<=16;
+if(!motto.hidden)motto.style.opacity=ease(16,18,trailTime);
 clouds.forEach((c,i)=>{c.position.set((i%2?1:-1)*(.76+.39*sin(.21*time+i)),.62+i*.16,-.22+.19*cos(i));c.material.opacity=.65*ease(1,3,time)});
 let angle=.69*time;
 eagle.visible=time>2;eagle.position.set(1.06*cos(angle),1.34+.11*sin(angle*2),.53*sin(angle));
