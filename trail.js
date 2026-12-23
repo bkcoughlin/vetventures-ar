@@ -169,7 +169,7 @@ const dawn=sprite(512,512,g=>{
 const motto=sprite(1024,150,g=>{
  g.shadowColor='#0a1f1e';g.shadowBlur=13;g.shadowOffsetY=4;g.textAlign='center';g.fillStyle='#fff4ce';g.font='bold 75px Georgia,serif';
  for(let i=0;i<3;i++)g.fillText('No veteran climbs alone.',512,98)
-});motto.scale.set(2.54,.372,1);
+});motto.scale.set(2.15,.315,1);
 const clouds=[];
 for(let i=0;i<5;i++){
  const cloud=sprite(512,128,g=>{
@@ -190,17 +190,73 @@ for(let s of [-1,1]){
 for(let [z,r,c] of [[0,.056,0x35291d],[-.049,.02,0xfff8d1],[.053,.031,0xfff1bf]]){
  const m=new T.Mesh(orb,new T.MeshBasicMaterial({color:c}));m.scale.set(.018,.014,r);m.position.z=z;eagle.add(m)
 }
-let previewStart=performance.now();
-$('#replay').onclick=()=>{
- if(active){elapsed=0;lastFrame=null}
- else previewStart=performance.now();
-};
+// The target is XY. Map the landscape's up axis to the outward normal.
+world.rotation.x=PI/2;
+const clock={value:0},power={value:0};
+const treated=new Set();
+world.traverse(o=>{
+ if(!o.isMesh||treated.has(o.material))return;
+ treated.add(o.material);
+ o.material.onBeforeCompile=shader=>{
+  shader.uniforms.signalTime=clock;
+  shader.uniforms.signalPower=power;
+  shader.fragmentShader='uniform float signalTime,signalPower;\n'+shader.fragmentShader.replace(
+   '#include <opaque_fragment>',`
+    float lum=dot(outgoingLight,vec3(.24,.66,.10));
+    float band=.5+.5*cos(gl_FragCoord.y*1.55+signalTime*2.);
+    float sweep=pow(max(0.,cos(gl_FragCoord.y*.015-signalTime*2.)),24.);
+    vec3 blue=vec3(.035,.58,1.)*(.12+1.5*lum)+vec3(.32,.67,.78)*pow(lum,2.);
+    outgoingLight=mix(outgoingLight,blue,signalPower)*(.80+.2*band)
+                  +vec3(.01,.3,.5)*sweep*.24;
+    #include <opaque_fragment>
+   `);
+ };
+});
+const projector=new T.Group();projector.position.y=-.16;
+function glow(color,opacity){
+ return new T.MeshBasicMaterial({color,transparent:true,opacity,side:T.DoubleSide,depthWrite:false});
+}
+const rings=[];
+for(const [r,w] of [[.115,.009],[.152,.003],[.32,.004],[.44,.002]]){
+ const ring=new T.Mesh(new T.RingGeometry(r-w,r,96),glow(0x65efff,.9));
+ projector.add(ring);rings.push(ring);
+}
+const shaft=new T.Mesh(new T.CylinderGeometry(.55,.108,1,72,1,true),glow(0x2bcfff,.13));
+shaft.rotation.x=PI/2;projector.add(shaft);
+const rays=[];
+for(let i=0;i<54;i++){
+ const a=i*PI/27;
+ rays.push(.106*cos(a),.106*sin(a),0,.55*cos(a),.55*sin(a),1);
+}
+const lines=new T.BufferGeometry();lines.setAttribute('position',new T.Float32BufferAttribute(rays,3));
+const fan=new T.LineSegments(lines,new T.LineBasicMaterial({color:0x8deaff,transparent:true,opacity:.25,depthWrite:false}));
+projector.add(fan);
+const pool=new T.Mesh(new T.CircleGeometry(.14,64),glow(0xb6ffff,.78));projector.add(pool);
+function project(t){
+ const lift=ease(.22,1.7,t),size=.44*ease(.24,1.64,t);
+ const intensity=1-ease(1.55,3.7,t);
+ const shimmer=1+(.015+.085*intensity)*sin(25*t)*sin(13*t);
+ clock.value=t;power.value=.39+.59*intensity+.018*sin(t*9);
+ world.visible=size>.0001;
+ world.scale.setScalar(size);
+ world.position.set(0,0,.012+.445*lift+.009*sin(t*1.8)*lift);
+ projector.scale.setScalar(.05+.95*ease(0,.45,t));
+ const height=.006+.367*lift;
+ shaft.scale.set(.72*size/.44,height,.36*size/.44);shaft.position.z=height/2;
+ fan.scale.set(.72*size/.44,.36*size/.44,height);
+ fan.material.opacity=(.34+.08*sin(4*t))*shimmer;
+ shaft.material.opacity=(.21+.12*intensity)*shimmer;
+ rings.forEach((m,i)=>m.material.opacity=(.65+.32*sin(4*t-i))*shimmer);
+ pool.material.opacity=.82*shimmer;
+}
+const replay=$('#replay'),cover=$('#cover');
+replay.onclick=()=>{if(active&&anchor.visible){elapsed=0;lastFrame=null}};
 const goal=new T.Object3D(),sample=new T.Matrix4();
 let elapsed=0,lastFrame=null;
 function updatePose(matrix,center){
  if(!matrix){
   if(anchor.visible)msg.textContent='Paused • Aim at the logo to resume';
-  anchor.visible=false;lastFrame=null;return;
+  anchor.visible=false;lastFrame=null;replay.hidden=true;renderer.clear();return;
  }
  sample.fromArray(matrix).multiply(center);
  if(!sample.elements.every(Number.isFinite))return;
@@ -210,7 +266,7 @@ function updatePose(matrix,center){
   // Reacquire at the new location without flying in from the old one.
   anchor.position.copy(goal.position);anchor.quaternion.copy(goal.quaternion);
   anchor.scale.copy(goal.scale);anchor.visible=true;lastFrame=null;
-  msg.textContent='On the ridge • Keep the logo in view';
+  replay.hidden=false;msg.textContent='Keep the logo in view. Lower your phone for a side view.';
  }
 }
 function smoothPose(dt){
@@ -225,33 +281,29 @@ function smoothPose(dt){
  anchor.updateMatrix();
 }
 let active=false,controller,anchor=new T.Group(),W,H,proj;
-scene.add(anchor);anchor.add(world);anchor.matrixAutoUpdate=false;
+scene.add(anchor);anchor.add(world,projector);anchor.visible=false;anchor.matrixAutoUpdate=false;
 function resize(){W=stage.clientWidth;H=stage.clientHeight;renderer.setPixelRatio(Math.min(devicePixelRatio,active?1.5:2));renderer.setSize(W,H,false);cam.aspect=W/H;cam.updateProjectionMatrix();if(active&&proj){let a=video.videoWidth/video.videoHeight,b=W/H;cam.projectionMatrix.fromArray(proj);cam.projectionMatrix.elements[0]*=Math.max(1,a/b);cam.projectionMatrix.elements[5]*=Math.max(1,b/a);cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert()}}
 resize();window.addEventListener('resize',resize);
-function stop(){active=false;controller?.stopProcessVideo();video.srcObject?.getTracks().forEach(t=>t.stop());video.srcObject=null;anchor.matrix.identity();anchor.matrixWorldNeedsUpdate=true;anchor.visible=true;btn.textContent='Start AR';msg.textContent='Flip the card and point your camera at the five hikers.';resize()}
+function stop(){active=false;controller?.stopProcessVideo();video.srcObject?.getTracks().forEach(t=>t.stop());video.srcObject=null;anchor.matrix.identity();anchor.matrixWorldNeedsUpdate=true;anchor.visible=false;renderer.clear();cover.hidden=false;replay.hidden=true;btn.textContent='Start AR';msg.textContent='Lay the card flat, logo up. View it from an angle.';resize()}
 btn.onclick=async()=>{if(active){stop();return}
 btn.disabled=true;msg.textContent='Opening camera…';
-try{video.srcObject=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:960},height:{ideal:720}},audio:false});await video.play();
+try{video.srcObject=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:960},height:{ideal:720}},audio:false});await video.play();cover.hidden=true;
 let {Controller}=await import('./mind.js');video.width=video.videoWidth;video.height=video.videoHeight;
 let center=new T.Matrix4().makeTranslation(262,266,0).scale(new T.Vector3(524,524,524));
-controller=new Controller({inputWidth:video.width,inputHeight:video.height,maxTrack:1,warmupTolerance:2,missTolerance:3,onUpdate:d=>{
-if(!active||d.type!=='updateMatrix')return;
+const session=new Controller({inputWidth:video.width,inputHeight:video.height,maxTrack:1,warmupTolerance:2,missTolerance:3,onUpdate:d=>{
+if(controller!==session||!active||d.type!=='updateMatrix')return;
 updatePose(d.worldMatrix,center);
 }});
-await controller.addImageTargets('./logo.mind');await controller.dummyRun(video);proj=controller.getProjectionMatrix();elapsed=0;lastFrame=null;active=true;anchor.visible=false;resize();controller.processVideo(video);btn.textContent='Exit AR';msg.textContent='Flip the card and aim at the logo.'
+controller=session;await controller.addImageTargets('./logo.mind');await controller.dummyRun(video);proj=controller.getProjectionMatrix();elapsed=0;lastFrame=null;active=true;anchor.visible=false;resize();controller.processVideo(video);btn.textContent='Exit AR';msg.textContent='Flip the card and aim at the logo.'
 }catch(e){console.error(e);stop();msg.textContent='Camera or tracking unavailable. Use Safari or Chrome on HTTPS and allow camera access.'}finally{btn.disabled=false}};
 window.addEventListener('pagehide',stop);
 function draw(t){
- let time=Math.max(0,(t-previewStart)/1000);
- if(active && anchor.visible){
-  const dt=lastFrame===null?0:Math.min(.1,Math.max(0,t-lastFrame)/1000);
-  lastFrame=t;elapsed+=dt;time=elapsed;
-  smoothPose(dt);
- }else if(active){renderer.clear();return}
-
-
-if(active){world.position.set(0,-.28,.05);world.scale.setScalar(.60*ease(-.12,1.35,time));world.rotation.set(.28,0,0)}
-else{world.position.set(0,-.68,-5);world.scale.setScalar(Math.min(1.38,1.22*W/H));world.rotation.set(.24,.16*sin(time*.42),0)}
+ if(!active||!anchor.visible)return;
+ const dt=lastFrame===null?0:Math.min(.1,Math.max(0,t-lastFrame)/1000);
+ lastFrame=t;elapsed+=dt;
+ smoothPose(dt);
+ project(elapsed);
+ const time=Math.max(0,elapsed-.48);
 mountains.scale.y=.07+.93*ease(.15,2.1,time);
 if(time<3.6||!forest.userData.grown)grow(time);
 forest.userData.grown=time>=3.6;
@@ -259,7 +311,7 @@ hike(time);body.visible=bones.visible=time>1.86;
 let sunrise=ease(4,13,time);
 sun.intensity=1.25+1.36*sunrise;light.color.set(0xcfe6ff).lerp(tint.set(0xfff0d3),sunrise);
 dawn.position.set(-.56,.23+1.01*sunrise,-.87);dawn.material.opacity=ease(2,6,time);
-motto.position.set(0,1.68+.14*ease(13,15,time),.06);motto.material.opacity=ease(13,15,time);
+motto.position.set(0,1.69+.14*ease(13,15,time),-.14);motto.material.opacity=ease(13,15,time);
 clouds.forEach((c,i)=>{c.position.set((i%2?1:-1)*(.76+.39*sin(.21*time+i)),.62+i*.16,-.22+.19*cos(i));c.material.opacity=.65*ease(1,3,time)});
 let angle=.69*time;
 eagle.visible=time>2;eagle.position.set(1.06*cos(angle),1.34+.11*sin(angle*2),.53*sin(angle));
