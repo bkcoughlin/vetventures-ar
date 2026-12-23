@@ -139,10 +139,10 @@ const crew=[
 ];
 function hike(t){
  body.count=bones.count=box.count=0;
- const fall=ease(4.36,4.69,t),rise=ease(7.81,9.44,t);
- const down=fall*(1-rise),turn=ease(5.1,6.12,t)*(1-ease(10.15,11.12,t));
- const brace=ease(5.98,6.95,t)*(1-ease(7.95,9.32,t));
- const grip=ease(6.13,7.03,t)*(1-ease(9.63,10.16,t));
+ const fall=ease(4.36,4.69,t),rise=ease(6.27,8.04,t);
+ const down=fall*(1-rise),turn=ease(4.49,5.14,t)*(1-ease(8.9,9.86,t));
+ const brace=ease(5.02,5.85,t)*(1-ease(6.45,7.95,t));
+ const grip=ease(5.39,6.04,t)*(1-ease(8.34,8.83,t));
  // Boot snags mid-stride. Shoulders pitch forward before the knee hits.
  const snag=ease(4.12,4.29,t),trip=ease(4.25,4.68,t)*(1-ease(4.92,5.87,t));
  const impact=ease(4.57,4.69,t)*(1-ease(4.69,4.91,t));
@@ -153,7 +153,7 @@ function hike(t){
   const lead=i===0,kneel=i===1,wait=.37-i*.332;
   const start=-.097-i*.263,depart=11.12+i*.16;
   const x=start+(wait-start)*(kneel?(.76*ease(1.87,4.89,t)+.24*ease(4.26,4.69,t)+.035*trip):walkIn)+(1.026-.283*i-wait)*ease(depart,16+i*.35,t)
-    +(kneel?.044*rise:0)+(lead?.028*ease(7.8,9.14,t):0);
+    +(kneel?.044*rise:0)+(lead?.028*ease(6.3,7.84,t):0);
   const z=pathZ(x),y=grade(x)+.013;
   const walk=ease(1.88,2.35,t)*(1-(kneel?ease(4.26,4.55,t):ease(4,4.66,t)))+ease(depart,depart+.52,t)*(1-ease(15.34+i*.35,16+i*.35,t));
   const phase=(x-start)*PI/.117+i*1.4;
@@ -198,11 +198,11 @@ function hike(t){
    const offset=u<.5?.0585-u*.234:-.0585+.117*ease(.5,1,u);
    let foot=v(x,y+.028,z).addScaledVector(forward,offset*walk+(1-walk)*s*.039).addScaledVector(side,s*.033);
    foot.y=grade(foot.x)+.04+lift*.048*walk;
-   if(lead)foot.x-=.028*ease(7.8,9.14,t)*(1-ease(10.1,11.3,t));
+   if(lead)foot.x-=.028*ease(6.3,7.84,t)*(1-ease(8.9,10.05,t));
    if(kneel){
     const planted=s>0?.098:-.113;
     foot.lerp(v(x+planted,grade(x+planted)+.04,z+s*.035),down);
-    if(s>0){foot.x-=.044*rise*(1-down)*(1-ease(9.45,10.38,t));foot.lerp(v(.014,grade(.014)+.04,pathZ(-.035)+.035),snag*(1-ease(4.38,4.72,t)));}
+    if(s>0){foot.x-=.044*rise*(1-down)*(1-ease(8.05,9.02,t));foot.lerp(v(.014,grade(.014)+.04,pathZ(-.035)+.035),snag*(1-ease(4.38,4.72,t)));}
     else {foot.x-=.061*flail;foot.y+=.086*flail;}
    }
    const knee=hinge(hipJoint,foot,forward.clone(),.095);
@@ -214,19 +214,21 @@ function hike(t){
   }
   return {lead,kneel,skin,coat,forward,at,round,phase,walk};
  });
+ // Local +side is forward cross up, the anatomical right even after turning.
  // Both hands pass the opposite wrist and close on the forearm.
- const A=actors[0].at(.005,.116,-.055),B=actors[1].at(.005,.116,.055);
+ const A=actors[0].at(.005,.116,.055),B=actors[1].at(.005,.116,.055);
  const mid=A.clone().lerp(B,.5),line=B.clone().sub(A).normalize();
  for(const {lead,kneel,skin,coat,forward,at,round,phase,walk} of actors){
   for(const s of [-1,1]){
    const shoulder=at(.005,.116,s*.055),swing=s*sin(phase)*walk;
-   const arm=lead?s===-1:kneel&&s===1;
+   const arm=(lead||kneel)&&s===1;
    let hand=at(.055-.084*swing,-.043+.038*Math.abs(swing),s*.073);
    if(kneel){
     hand.lerp(shoulder.clone().add(v(s>0?.139:-.122,.026,s*.103)),flail);
     if(s>0)hand.lerp(v(.233,grade(.233)+.019,pathZ(.038)+.086),palm);
     else hand.lerp(shoulder.clone().add(v(-.137,-.018,-.11)),trip);
    }
+   if(lead&&arm)hand.addScaledVector(forward,.11*brace*(1-grip));
    if(arm)hand.lerp(mid.clone().addScaledVector(line,lead?.037:-.037).addScaledVector(up,lead?.011:-.011),grip);
    else if(lead)hand.addScaledVector(forward,-.132*brace);
    const elbow=hinge(shoulder,hand,forward.clone().negate().addScaledVector(up,-.85),.093);
@@ -357,8 +359,6 @@ const replay=$('#replay'),cover=$('#cover');
 replay.onclick=()=>{if(active&&anchor.visible){elapsed=0;lastFrame=null}};
 const goal=new T.Object3D(),sample=new T.Matrix4();
 let elapsed=0,lastFrame=null;
-const velocity=new V(),delta=new V(),target=new V();
-let measuredAt=0;
 function updatePose(matrix,center){
  if(!matrix){
   meter.hidden=true;since=samples=frames=0;
@@ -367,17 +367,8 @@ function updatePose(matrix,center){
  }
  sample.fromArray(matrix).multiply(center);
  if(!sample.elements.every(Number.isFinite))return;
- const now=performance.now(),gap=(now-measuredAt)/1000;
- measuredAt=now;
- delta.copy(goal.position);
  sample.decompose(goal.position,goal.quaternion,goal.scale);
  goal.quaternion.normalize();
- delta.subVectors(goal.position,delta);
- const step=delta.length()/Math.max(1,goal.scale.x);
- // Predict only sustained motion. Discard stale, held or reversing samples.
- if(!anchor.visible||gap<.006||gap>.095||step<.002||step>.14||velocity.dot(delta)<0)
-  velocity.setScalar(0);
- else velocity.lerp(delta.multiplyScalar(1/gap),.56);
  if(!anchor.visible){
   // Reacquire at the new location without flying in from the old one.
   anchor.position.copy(goal.position);anchor.quaternion.copy(goal.quaternion);
@@ -388,14 +379,14 @@ function updatePose(matrix,center){
 function smoothPose(dt){
  const distance=anchor.position.distanceTo(goal.position)/Math.max(1,goal.scale.x);
  const angle=anchor.quaternion.angleTo(goal.quaternion);
- const motion=ease(.006,.032,Math.max(distance,angle*.36));
- const weight=1-Math.exp(-dt/(.088-.080*motion));
- const age=(performance.now()-measuredAt)/1000;
- const lead=Math.min(.028,.016+age)*(1-ease(.033,.075,age))*motion;
- delta.copy(velocity).multiplyScalar(lead).clampLength(0,.033*goal.scale.x);
- target.copy(goal.position).add(delta);
- anchor.position.lerp(target,weight);
- anchor.quaternion.slerp(goal.quaternion,weight);
+ // Filter tilt independently so a translation cannot amplify angular noise
+ // at the top of the enlarged projection. Never extrapolate past a sample.
+ const motion=ease(.013,.052,distance);
+ const rotation=ease(.032,.115,angle);
+ const weight=1-Math.exp(-dt/(.112-.098*motion));
+ const turnWeight=1-Math.exp(-dt/(.14-.119*rotation));
+ anchor.position.lerp(goal.position,weight);
+ anchor.quaternion.slerp(goal.quaternion,turnWeight);
  anchor.scale.lerp(goal.scale,weight);
  anchor.updateMatrix();
 }
