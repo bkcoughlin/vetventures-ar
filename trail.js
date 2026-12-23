@@ -76,16 +76,16 @@ for(let i=0;i<=125;i++){
  strip=pair
 }
 land.finish();
-const orb=new T.IcosahedronGeometry(1,1),rock=new T.IcosahedronGeometry(1,0),fir=new T.ConeGeometry(1,1,8),rod=new T.CylinderGeometry(.83,1,1,8);
+const orb=new T.IcosahedronGeometry(1,1),rock=new T.IcosahedronGeometry(1,0),fir=new T.ConeGeometry(1,1,6),rod=new T.CylinderGeometry(.83,1,1,7);
 function batch(g,n){
  const m=new T.InstancedMesh(g,new T.MeshLambertMaterial({flatShading:true}),n);m.frustumCulled=false;m.count=0;world.add(m);return m
 }
-const stone=batch(rock,500),forest=batch(fir,1250),body=batch(orb,140),bones=batch(rod,90);
+const stone=batch(rock,500),forest=batch(fir,1250),body=batch(new T.SphereGeometry(1,8,6),160),bones=batch(rod,120);
 const temp=new T.Object3D(),tint=new T.Color();
 function put(m,c,x,y,z,w,h,d,rot=0){
  temp.position.set(x,y,z);temp.scale.set(w,h,d);temp.rotation.set(0,0,rot);stamp(m,c)
 }
-function stamp(m,c){temp.updateMatrix();m.setMatrixAt(m.count,temp.matrix);m.setColorAt(m.count++,tint.set(c))}
+function stamp(m,c){temp.updateMatrix();m.setMatrixAt(m.count,temp.matrix);if(!m.userData.colored)m.setColorAt(m.count,tint.set(c));m.count++}
 for(let i=0;i<475;i++){
  let x=(rand()-.5)*3.08,z=(rand()*2-1)*depth(x),y=ground(x,z);
  if(Math.abs(z-pathZ(x))<.135)continue;
@@ -118,43 +118,129 @@ const up=new V(0,1,0),dir=new V();
 function segment(a,b,r,color){
  const len=dir.subVectors(b,a).length();temp.position.addVectors(a,b).multiplyScalar(.5);temp.scale.set(r,len+.005,r);temp.quaternion.setFromUnitVectors(up,dir.normalize());stamp(bones,color)
 }
+// Coordinates are in ridge space. Each walk cycle advances two planted steps.
+const box=batch(new T.BoxGeometry(),80);
+const v=(x,y,z)=>new V(x,y,z);
+function shape(mesh,c,p,a,b,d,q){
+ temp.position.copy(p);temp.scale.set(a,b,d);temp.quaternion.copy(q);stamp(mesh,c)
+}
+function hinge(a,b,bend,len){
+ const axis=b.clone().sub(a),half=axis.length()*.5;
+ axis.normalize();
+ bend.addScaledVector(axis,-bend.dot(axis)).normalize();
+ return a.clone().lerp(b,.5).addScaledVector(bend,Math.sqrt(Math.max(0,len*len-half*half)))
+}
+const crew=[
+ [0xef6621,0x293832,0xb3673d,0x363f31],
+ [0xffc12e,0x303947,0x8c492d,0x465664],
+ [0x249abc,0x252e39,0xe5aa7c,0x984425],
+ [0xb94030,0x414538,0x694431,0x253842],
+ [0xd38a31,0x25343d,0xd09464,0x434832]
+];
 function hike(t){
- body.count=bones.count=0;
- const help=ease(5,6,t)*(1-ease(8.3,9.2,t));
- let xs=[];
- for(let i=0;i<5;i++){
-  let start=-.06-i*.273,wait=.445-i*.278,end=1.08-i*.261;
-  xs.push(start+(wait-start)*ease(1.9,5.5,t)+(end-wait)*ease(i?6.15+i*.47:7.5,13+i*.36,t))
- }
- const grip=new V((xs[0]+xs[1])/2,(grade(xs[0])+grade(xs[1]))/2+.205,(pathZ(xs[0])+pathZ(xs[1]))/2+.045);
- xs.forEach((x,i)=>{
-  const z=pathZ(x),step=x*41+i,walk=Math.min(1,Math.max(0,Math.min((t-1.9)*4,(5.5-t)*3)))+ease(i?6.15+i*.47:7.5,i?7+i*.47:8,t)*(1-ease(12+i*.36,13+i*.36,t));
-  const y=grade(x)+.012+.007*Math.abs(sin(step))*walk,lean=.015+(i===0?-.048*help:i===1?.026*help:0);
-  const coat=[0xf36a24,0xffbc28,0x228ab0,0xb73727,0xd79736][i],skin=[0xac6636,0x8f5232,0xc58b5c,0x76452e,0xe1a979][i];
-  const dot=(c,a,b,d,w,h,r,rot=0)=>put(body,c,x+a,y+b,z+d,w,h,r,rot);
-  dot(0x253334,0,.14,0,.038,.033,.043);
-  dot(coat,lean*.65,.20,0,.043,.071,.051,-lean*6);
-  dot(0x273735,lean-.055,.209,0,.035,.071,.045,-lean*6);
-  dot(0x73836d,lean-.061,.247,0,.029,.019,.048);
-  dot(skin,lean+.012,.286,0,.033,.041,.032);
-  dot(0x19292a,lean+.01,.311,0,.038,.023,.035);
-  dot(0x27373a,lean+.039*(i===0?1-2*help:1),.305,0,.031,.005,.031);
-  dot(0x1f302c,0,-.003,0,.079,.004,.035);
-  for(let s of [-1,1]){
-   const swing=s*sin(step)*walk,lift=Math.max(0,s*cos(step))*walk,dx=.054*swing+s*.023*(1-walk);
-   let hip=new V(x,y+.142,z+.022*s),knee=new V(x+.022+.024*swing+.02*lift,y+.08,z+.023*s),foot=new V(x+dx,grade(x+dx)+.03+.034*lift,z+.023*s);
-   segment(hip,knee,.021,0x263843);segment(knee,foot,.016,0x233344);
-   dot(0x281e1b,dx+.009,foot.y-y, .023*s,.032,.015,.019);
-   let shoulder=new V(x+lean,y+.235,z+s*.045),wrist=new V(x+.045-.056*swing+.005*sin(t*2+i),y+.135+.025*swing,z+.064*s);
-   let reach=i<2&&s===1?help:0;
-   wrist.lerp(grip,reach);
-   let elbow=shoulder.clone().lerp(wrist,.5);elbow.x-=.035*(1-reach);elbow.y-=.024;
-   segment(shoulder,elbow,.018,coat);segment(elbow,wrist,.014,coat);
-   dot(skin,wrist.x-x,wrist.y-y,wrist.z-z,.015,.016,.014);
-   if(s<0)segment(wrist,new V(wrist.x-.052,grade(wrist.x-.052)+.01,wrist.z),.0037,0x292f32)
+ body.count=bones.count=box.count=0;
+ const fall=ease(4.44,5.06,t),rise=ease(7.81,9.44,t);
+ const down=fall*(1-rise),turn=ease(5.1,6.12,t)*(1-ease(10.15,11.12,t));
+ const brace=ease(5.98,6.95,t)*(1-ease(7.95,9.32,t));
+ const grip=ease(6.13,7.03,t)*(1-ease(9.63,10.16,t));
+ const trip=ease(4.18,4.58,t)*(1-ease(5.1,5.93,t));
+ const walkIn=ease(1.87,4.66,t);
+ const actors=crew.map(([coat,pants,skin,pack],i)=>{
+  const lead=i===0,kneel=i===1,wait=.37-i*.332;
+  const start=-.097-i*.263,depart=11.12+i*.16;
+  const x=start+(wait-start)*walkIn+(1.026-.283*i-wait)*ease(depart,16+i*.35,t)
+    +(kneel?.044*rise:0)+(lead?.028*ease(7.8,9.14,t):0);
+  const z=pathZ(x),y=grade(x)+.013;
+  const walk=ease(1.88,2.35,t)*(1-ease(4,4.66,t))+ease(depart,depart+.52,t)*(1-ease(15.34+i*.35,16+i*.35,t));
+  const phase=(x-start)*PI/.117+i*1.4;
+  const yaw=lead?turn*PI:0;
+  const forward=v(cos(yaw),0,sin(yaw)),side=v(-sin(yaw),0,cos(yaw));
+  const lean=.116+.019*sin(2.9*t+i)*(1-walk)+(lead?.54*brace+.09*grip:kneel?.42*trip+.12*down:0);
+  const height=.196+.006*Math.abs(sin(phase))*walk-(kneel?.092*down:lead?.049*brace:0);
+  const hip=v(x,y+height,z);
+  const spine=forward.clone().multiplyScalar(sin(lean)).addScaledVector(up,cos(lean));
+  const front=forward.clone().multiplyScalar(cos(lean)).addScaledVector(up,-sin(lean));
+  const at=(f,h,s)=>hip.clone().addScaledVector(front,f).addScaledVector(spine,h).addScaledVector(side,s);
+  const q=new T.Quaternion().setFromEuler(new T.Euler(0,-yaw,-lean,'YXZ'));
+  const qFlat=new T.Quaternion().setFromAxisAngle(up,-yaw);
+  const round=(c,p,a,b,d,rot=q)=>shape(body,c,p,a,b,d,rot);
+  const rect=(c,p,a,b,d,rot=q)=>shape(box,c,p,a,b,d,rot);
+  // Pelvis, windbreaker, pack, bedroll and shoulder webbing.
+  round(pants,hip,.039,.032,.046);
+  round(coat,at(0,.068,0),.042,.078,.058);
+  round(coat,at(0,.113,0),.044,.036,.066);
+  rect(0x272d2c,at(0,.022,0),.08,.015,.098);
+  rect(0xc8ae7e,at(.041,.022,0),.007,.012,.022);
+  rect(pack,at(-.055,.081,0),.054,.111,.094);
+  round(pack,at(-.059,.127,0),.036,.027,.052);
+  rect(0x253334,at(-.084,.066,0),.016,.05,.078);
+  segment(at(-.068,.143,-.052),at(-.068,.143,.052),.016,0x859276);
+  const neck=at(.004,.147,0),head=at(.012,.177,0);
+  segment(neck,head,.021,skin);
+  round(skin,head,.032,.041,.031);
+  round(skin,at(.042,.176,0),.008,.009,.009);
+  round(0x2b211b,at(-.007,.187,0),.026,.036,.032);
+  round(i===2?0xb64b1e:0x233131,at(.009,.202,0),.038,.023,.035);
+  round(0x202723,at(.042,.196,0),.028,.005,.032);
+  rect(0x16212a,at(.041,.183,0),.008,.011,.044);
+  if(lead||i===3)round(0x392720,at(.027,.154,0),.019,.014,.025);
+  round(0x363526,v(x,y+.002,z),.102,.004,.039,qFlat);
+  for(const s of [-1,1]){
+   segment(at(-.014,.144,s*.042),at(.038,.118,s*.037),.009,pack);
+   segment(at(.038,.118,s*.037),at(.029,.044,s*.032),.007,pack);
+   const hipJoint=hip.clone().addScaledVector(side,s*.025);
+   const cycle=(phase+(s>0?PI:0))/(2*PI),u=cycle-Math.floor(cycle);
+   const lift=u<.5?0:sin((u-.5)*2*PI);
+   const offset=u<.5?.0585-u*.234:-.0585+.117*ease(.5,1,u);
+   let foot=v(x,y+.028,z).addScaledVector(forward,offset*walk+(1-walk)*s*.039).addScaledVector(side,s*.033);
+   foot.y=grade(foot.x)+.04+lift*.048*walk;
+   if(lead)foot.x-=.028*ease(7.8,9.14,t)*(1-ease(10.1,11.3,t));
+   if(kneel){
+    const planted=s>0?.098:-.113;
+    foot.lerp(v(x+planted,grade(x+planted)+.04,z+s*.035),down);
+    if(s>0){foot.x-=.044*rise*(1-down)*(1-ease(9.45,10.38,t));foot.y+=.026*trip;}
+   }
+   const knee=hinge(hipJoint,foot,forward.clone(),.095);
+   if(kneel&&s<0)knee.lerp(v(x+.003,y+.022,z-.03),down);
+   segment(hipJoint,knee,.026,pants);segment(knee,foot,.021,pants);
+   round(pants,knee,.023,.022,.022,qFlat);
+   round(0x28221d,foot.clone().addScaledVector(forward,.012),.041,.022,.023,qFlat);
+   rect(0x171b19,foot.clone().addScaledVector(forward,.012).addScaledVector(up,-.017),.073,.009,.043,qFlat);
   }
+  return {lead,kneel,skin,coat,forward,at,round,phase,walk};
  });
- for(let m of [body,bones])m.instanceMatrix.needsUpdate=m.instanceColor.needsUpdate=true
+ // Both hands pass the opposite wrist and close on the forearm.
+ const A=actors[0].at(.005,.116,-.055),B=actors[1].at(.005,.116,.055);
+ const mid=A.clone().lerp(B,.5),line=B.clone().sub(A).normalize();
+ for(const {lead,kneel,skin,coat,forward,at,round,phase,walk} of actors){
+  for(const s of [-1,1]){
+   const shoulder=at(.005,.116,s*.055),swing=s*sin(phase)*walk;
+   const arm=lead?s===-1:kneel&&s===1;
+   let hand=at(.055-.084*swing,-.043+.038*Math.abs(swing),s*.073);
+   if(kneel)hand.addScaledVector(forward,.084*trip).addScaledVector(up,.043*trip);
+   if(arm)hand.lerp(mid.clone().addScaledVector(line,lead?.037:-.037).addScaledVector(up,lead?.011:-.011),grip);
+   else if(lead)hand.addScaledVector(forward,-.132*brace);
+   const elbow=hinge(shoulder,hand,forward.clone().negate().addScaledVector(up,-.85),.093);
+   if(arm){
+    // Offset parallel forearms so each palm wraps the opposite sleeve.
+    const flank=v(-line.y,line.x,0).normalize().multiplyScalar(lead?1:-1);
+    const joint=mid.clone().addScaledVector(line,lead?-.064:.064).addScaledVector(flank,.016);
+    elbow.lerp(joint,grip);
+    hand.lerp(mid.clone().addScaledVector(line,lead?.037:-.037).addScaledVector(flank,-.009),grip);
+   }
+   segment(shoulder,elbow,.022,coat);
+   round(coat,elbow,.019,.02,.019);
+   const cuff=elbow.clone().lerp(hand,.65);
+   segment(elbow,cuff,.018,coat);
+   segment(cuff,hand,.014,skin);
+   round(skin,hand,.018,.019,.017);
+   if(!lead&&!kneel&&s<0)segment(hand,v(hand.x-.05,grade(hand.x-.05)+.011,hand.z),.003,0x252729)
+  }
+ }
+ for(const m of [body,bones,box]){
+  m.instanceMatrix.needsUpdate=true;
+  if(!m.userData.colored){m.instanceColor.needsUpdate=true;m.userData.colored=true}
+ }
 }
 function sprite(width,height,paint){
  const canvas=document.createElement('canvas');canvas.width=width;canvas.height=height;paint(canvas.getContext('2d'));
@@ -193,11 +279,20 @@ for(let [z,r,c] of [[0,.056,0x35291d],[-.049,.02,0xfff8d1],[.053,.031,0xfff1bf]]
 // The target is XY. Map the landscape's up axis to the outward normal.
 world.rotation.x=PI/2;
 const clock={value:0},power={value:0};
+for(const m of [body,bones,box]){
+ m.material.customProgramCacheKey=()=> 'hiker-v6';
+ m.material.emissive.setHex(0xffffff);
+ m.material.emissiveIntensity=.48;
+
+}
 const treated=new Set();
 world.traverse(o=>{
  if(!o.isMesh||treated.has(o.material))return;
  treated.add(o.material);
  o.material.onBeforeCompile=shader=>{
+  if(o===body||o===bones||o===box){
+   shader.fragmentShader=shader.fragmentShader.replace('vec3 totalEmissiveRadiance = emissive;','vec3 totalEmissiveRadiance = emissive * diffuse * vColor.rgb;');
+  }
   shader.uniforms.signalTime=clock;
   shader.uniforms.signalPower=power;
   shader.fragmentShader='uniform float signalTime,signalPower;\n'+shader.fragmentShader.replace(
@@ -255,6 +350,7 @@ const goal=new T.Object3D(),sample=new T.Matrix4();
 let elapsed=0,lastFrame=null;
 function updatePose(matrix,center){
  if(!matrix){
+  meter.hidden=true;since=samples=frames=0;
   if(anchor.visible)msg.textContent='Paused • Aim at the logo to resume';
   anchor.visible=false;lastFrame=null;replay.hidden=true;renderer.clear();return;
  }
@@ -273,25 +369,43 @@ function smoothPose(dt){
  const distance=anchor.position.distanceTo(goal.position)/Math.max(1,goal.scale.x);
  const angle=anchor.quaternion.angleTo(goal.quaternion);
  // Damp small tremors more than intentional camera movement.
- const motion=Math.min(1,Math.max(distance/.09,angle/.25));
- const weight=1-Math.exp(-dt/(.095-.069*motion));
+ const motion=ease(.009,.058,Math.max(distance,angle*.39));
+ const weight=1-Math.exp(-dt/(.095-.082*motion));
  anchor.position.lerp(goal.position,weight);
  anchor.quaternion.slerp(goal.quaternion,weight);
  anchor.scale.lerp(goal.scale,weight);
  anchor.updateMatrix();
 }
+// Optional local diagnostics. No camera frames or metrics leave the browser.
+const diagnostics=new URLSearchParams(location.search).has('stats');
+const meter=document.createElement('output');
+if(diagnostics){
+ meter.style.cssText='position:absolute;top:10px;left:10px;background:#061621db;color:#adf6ff;padding:7px 10px;border-radius:8px;font:12px monospace;pointer-events:none';
+ stage.append(meter);meter.hidden=true;
+}
+let samples=0,frames=0,since=0;
+function measure(t){
+ if(!since)since=t;
+ frames++;
+ const period=(t-since)/1000;
+ if(period<1)return;
+ const fps=video.srcObject?.getVideoTracks()[0]?.getSettings().frameRate;
+ meter.textContent='Render '+Math.round(frames/period)+' fps · Pose '+Math.round(samples/period)+'/s'+(fps?' · Camera '+Math.round(fps)+' fps':'');
+ meter.hidden=false;samples=frames=0;since=t;
+}
 let active=false,controller,anchor=new T.Group(),W,H,proj;
 scene.add(anchor);anchor.add(world,projector);anchor.visible=false;anchor.matrixAutoUpdate=false;
-function resize(){W=stage.clientWidth;H=stage.clientHeight;renderer.setPixelRatio(Math.min(devicePixelRatio,active?1.5:2));renderer.setSize(W,H,false);cam.aspect=W/H;cam.updateProjectionMatrix();if(active&&proj){let a=video.videoWidth/video.videoHeight,b=W/H;cam.projectionMatrix.fromArray(proj);cam.projectionMatrix.elements[0]*=Math.max(1,a/b);cam.projectionMatrix.elements[5]*=Math.max(1,b/a);cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert()}}
+function resize(){W=stage.clientWidth;H=stage.clientHeight;renderer.setPixelRatio(Math.min(devicePixelRatio,active?1.25:2));renderer.setSize(W,H,false);cam.aspect=W/H;cam.updateProjectionMatrix();if(active&&proj){let a=video.videoWidth/video.videoHeight,b=W/H;cam.projectionMatrix.fromArray(proj);cam.projectionMatrix.elements[0]*=Math.max(1,a/b);cam.projectionMatrix.elements[5]*=Math.max(1,b/a);cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert()}}
 resize();window.addEventListener('resize',resize);
-function stop(){active=false;controller?.stopProcessVideo();video.srcObject?.getTracks().forEach(t=>t.stop());video.srcObject=null;anchor.matrix.identity();anchor.matrixWorldNeedsUpdate=true;anchor.visible=false;renderer.clear();cover.hidden=false;replay.hidden=true;btn.textContent='Start AR';msg.textContent='Lay the card flat, logo up. View it from an angle.';resize()}
+function stop(){meter.hidden=true;since=samples=frames=0;active=false;controller?.stopProcessVideo();video.srcObject?.getTracks().forEach(t=>t.stop());video.srcObject=null;anchor.matrix.identity();anchor.matrixWorldNeedsUpdate=true;anchor.visible=false;renderer.clear();cover.hidden=false;replay.hidden=true;btn.textContent='Start AR';msg.textContent='Lay the card flat, logo up. View it from an angle.';resize()}
 btn.onclick=async()=>{if(active){stop();return}
 btn.disabled=true;msg.textContent='Opening camera…';
-try{video.srcObject=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:960},height:{ideal:720}},audio:false});await video.play();cover.hidden=true;
+try{video.srcObject=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:800},height:{ideal:600},frameRate:{ideal:60}},audio:false});await video.play();cover.hidden=true;
 let {Controller}=await import('./mind.js');video.width=video.videoWidth;video.height=video.videoHeight;
 let center=new T.Matrix4().makeTranslation(262,266,0).scale(new T.Vector3(524,524,524));
 const session=new Controller({inputWidth:video.width,inputHeight:video.height,maxTrack:1,warmupTolerance:2,missTolerance:3,onUpdate:d=>{
 if(controller!==session||!active||d.type!=='updateMatrix')return;
+if(diagnostics&&d.worldMatrix)samples++;
 updatePose(d.worldMatrix,center);
 }});
 controller=session;await controller.addImageTargets('./logo.mind');await controller.dummyRun(video);proj=controller.getProjectionMatrix();elapsed=0;lastFrame=null;active=true;anchor.visible=false;resize();controller.processVideo(video);btn.textContent='Exit AR';msg.textContent='Flip the card and aim at the logo.'
@@ -307,15 +421,15 @@ function draw(t){
 mountains.scale.y=.07+.93*ease(.15,2.1,time);
 if(time<3.6||!forest.userData.grown)grow(time);
 forest.userData.grown=time>=3.6;
-hike(time);body.visible=bones.visible=time>1.86;
+hike(time);box.visible=body.visible=bones.visible=time>1.86;
 let sunrise=ease(4,13,time);
 sun.intensity=1.25+1.36*sunrise;light.color.set(0xcfe6ff).lerp(tint.set(0xfff0d3),sunrise);
 dawn.position.set(-.56,.23+1.01*sunrise,-.87);dawn.material.opacity=ease(2,6,time);
-motto.position.set(0,1.69+.14*ease(13,15,time),-.14);motto.material.opacity=ease(13,15,time);
+motto.position.set(0,1.69+.14*ease(16,18,time),-.14);motto.material.opacity=ease(16,18,time);
 clouds.forEach((c,i)=>{c.position.set((i%2?1:-1)*(.76+.39*sin(.21*time+i)),.62+i*.16,-.22+.19*cos(i));c.material.opacity=.65*ease(1,3,time)});
 let angle=.69*time;
 eagle.visible=time>2;eagle.position.set(1.06*cos(angle),1.34+.11*sin(angle*2),.53*sin(angle));
 eagle.rotation.set(.13,-angle+PI,.21*sin(angle),'YXZ');
 wings.forEach((m,i)=>m.rotation.z=(i?1:-1)*(.1+.37*sin(time*7)*Math.max(0,cos(time*1.3))));
-renderer.render(scene,cam)}
+renderer.render(scene,cam);if(diagnostics)measure(t)}
 function loop(t){draw(t);requestAnimationFrame(loop)}requestAnimationFrame(loop)
